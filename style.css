@@ -75,6 +75,7 @@ h1 {
 
 /* Mobile: chart pinned to the top, steps scroll underneath it */
 .scrolly {
+  --chart-height: 60svh; /* phones: the chart's share of the screen */
   display: flex;
   flex-direction: column;
 }
@@ -85,8 +86,8 @@ h1 {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  height: 64vh;
-  height: 64svh;
+  height: 60vh;
+  height: var(--chart-height);
   padding: 0.6rem 0.5rem 0.25rem;
   background: var(--panel);
   border-bottom: 1px solid var(--rule);
@@ -118,38 +119,62 @@ h1 {
   overflow: visible;
 }
 
-/* Mobile and tablet: the steps scroll up underneath the pinned chart like a
-   normal page. Each step is a card with a small round dog photo beside it;
-   the photo swaps sides from step to step. */
+/* Mobile and tablet: the steps scroll up underneath the pinned chart. Each
+   step is a card with a small round dog photo beside it; the photo swaps
+   sides from step to step.
+
+   Holding the blurb in place: each step is taller than the space it shows
+   in, and its card and photo sit in "step-side" holders that are sticky.
+   So a blurb scrolls up into view, stops just under the chart and stays
+   there while the reader keeps scrolling through the rest of its step,
+   then moves up and away as the next step arrives. */
 .steps {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
-  padding: 1.5rem 1rem 40vh;
+  padding: 0 1rem 10vh;
 }
 
 .step {
   display: flex;
-  align-items: center;
+  align-items: flex-start; /* sticky children need to start at the top */
   gap: 0.85rem;
-  min-height: 34svh;
+  min-height: 95svh;
 }
 
 .step--right {
   flex-direction: row-reverse;
 }
 
-.step-card {
+.step-side {
+  position: sticky;
+  top: var(--chart-height);
+  display: flex;
+  align-items: center;
+  min-height: calc(100svh - var(--chart-height));
+  padding: 0.75rem 0;
+}
+
+.step-side:has(.step-card) {
   flex: 1;
   min-width: 0;
-  padding: 1rem 1.1rem;
+}
+
+.step-side:has(.step-photo) {
+  flex: 0 0 4.75rem;
+}
+
+.step-card {
+  width: 100%;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 10px;
 }
 
 .step-photo {
-  flex: 0 0 4.75rem;
+  width: 100%;
   margin: 0;
 }
 
@@ -165,23 +190,22 @@ h1 {
   box-shadow: 0 2px 8px rgba(42, 37, 32, 0.18);
 }
 
-/* Fading: a step that isn't the current one is dimmed and nudged toward its
-   own side. When it becomes current it fades in and drifts into place.
-   On phones the dimmed steps stay faintly visible so scrolling feels normal. */
+/* Fading: a step that isn't the current one is hidden and nudged toward its
+   own side. When it becomes current it fades in and drifts into place. */
 .step-card,
 .step-photo {
-  opacity: 0.3;
-  transition: opacity 0.45s ease, transform 0.45s ease;
+  opacity: 0;
+  transition: opacity 0.4s ease, transform 0.4s ease;
 }
 
 .step--left .step-card,
 .step--right .step-photo {
-  transform: translateX(-0.75rem);
+  transform: translateX(-1rem);
 }
 
 .step--right .step-card,
 .step--left .step-photo {
-  transform: translateX(0.75rem);
+  transform: translateX(1rem);
 }
 
 .step.is-shown .step-card,
@@ -191,7 +215,7 @@ h1 {
 }
 
 .step h2 {
-  font-size: 1.35rem;
+  font-size: 1.15rem;
 }
 
 .step p {
@@ -201,7 +225,7 @@ h1 {
 .step-stat {
   padding-left: 0.75rem;
   border-left: 3px solid var(--accent);
-  font-size: 0.95rem;
+  font-size: 0.875rem;
   color: var(--ink-soft);
 }
 
@@ -215,17 +239,18 @@ h1 {
     font-size: 1.4rem;
   }
 
-  .step-photo {
+  .step-side:has(.step-photo) {
     flex-basis: 6.5rem;
   }
 }
 
 /* Wide screens: three columns. The chart sits in the middle one, and the two
    side columns always share the leftover width equally, so the chart stays
-   centered on the screen at any width. Each step is one screen tall and uses
-   both side columns: its text card on one side, a dog photo on the other.
-   Below 1100px the side columns would be too narrow, so the stacked layout
-   above is used instead. */
+   centered on the screen at any width. Each step uses both side columns: its
+   text card on one side, a dog photo on the other. The holders are one
+   screen tall and sticky, so the card and photo stay centered on the screen
+   for most of the step's length. Below 1100px the side columns would be too
+   narrow, so the stacked layout above is used instead. */
 @media (min-width: 1100px) {
   .scrolly {
     --side-columns: minmax(16rem, 1fr) minmax(0, 64rem) minmax(16rem, 1fr);
@@ -250,8 +275,7 @@ h1 {
     grid-column: 1 / -1;
     grid-row: 1;
     z-index: 2;
-    gap: 0;
-    padding: 0 0 20vh;
+    padding: 0;
     pointer-events: none;
   }
 
@@ -259,27 +283,47 @@ h1 {
   .step--right {
     display: grid;
     grid-template-columns: var(--side-columns);
-    align-items: center;
-    min-height: 100vh;
+    align-items: start;
+    min-height: 180vh; /* the blurb holds still for the extra 80vh */
+  }
+
+  .step:last-child {
+    min-height: 140vh;
+  }
+
+  .step-side {
+    grid-row: 1;
+    top: 0;
+    justify-content: center;
+    height: 100vh;
+    min-height: 0;
+    padding: 0 1.25rem;
+  }
+
+  .step--left .step-side:has(.step-card),
+  .step--right .step-side:has(.step-photo) {
+    grid-column: 1;
+  }
+
+  .step--right .step-side:has(.step-card),
+  .step--left .step-side:has(.step-photo) {
+    grid-column: 3;
   }
 
   .step-card,
   .step-photo {
-    grid-row: 1;
-    justify-self: center;
-    width: calc(100% - 2.5rem);
     max-width: 22rem;
     pointer-events: auto;
   }
 
-  .step--left .step-card,
-  .step--right .step-photo {
-    grid-column: 1;
+  .step-card {
+    padding: 1rem 1.1rem;
+    font-size: 1rem;
+    line-height: 1.5;
   }
 
-  .step--right .step-card,
-  .step--left .step-photo {
-    grid-column: 3;
+  .step-stat {
+    font-size: 0.95rem;
   }
 
   .step-photo {
@@ -290,13 +334,6 @@ h1 {
     aspect-ratio: 3 / 4;
     border-radius: 12px;
     border-width: 4px;
-  }
-
-  /* On wide screens the steps that aren't current are hidden completely,
-     with a bigger drift, so only one card and one photo show at a time */
-  .step-card,
-  .step-photo {
-    opacity: 0;
   }
 
   .step--left .step-card,
@@ -384,13 +421,21 @@ h1 {
   text-transform: uppercase;
 }
 
+/* The median number gets a thick white outline (drawn behind the letters)
+   so it reads clearly on top of the dots, matching the line's white band */
 .median-label {
   fill: var(--ink);
   font-size: 0.8125rem;
   font-weight: 700;
   paint-order: stroke;
-  stroke: var(--panel);
-  stroke-width: 3px;
+  stroke: #ffffff;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+/* See-through while the reader points at the line or a dot under it */
+#swarm g.is-faded {
+  opacity: 0.15;
 }
 
 .tooltip {

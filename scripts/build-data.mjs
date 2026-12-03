@@ -1,11 +1,12 @@
-// Builds data/dogs.json from the City of Austin open data portal.
-// Run with:  node scripts/build-data.mjs
+// Builds data/dogs-all.json from the City of Austin open data portal.
+// Run with:  node scripts/build-data.mjs   (then node scripts/sample-data.mjs)
 //
 // Source: "Austin Animal Center Outcomes" (gsvs-ypi7). It is the companion to
 // the Intakes dataset (pyqf-r2dc) and is the one that carries both the intake
 // date and the outcome date, which is what "time spent in the shelter" needs.
 //
-// Every usable dog + puppy stay is kept. To stay under the 1 MB class limit
+// Every usable dog + puppy stay is kept in data/dogs-all.json (the page itself
+// loads the smaller data/dogs.json made by sample-data.mjs). To stay small
 // the file is written in a compact shape: one list of column names, then one
 // short array per dog in that same order (script.js turns them back into objects).
 
@@ -61,5 +62,5 @@ const output = {
 
 await mkdir("data", { recursive: true });
 const json = JSON.stringify(output);
-await writeFile("data/dogs.json", json);
-console.log("wrote data/dogs.json:", rowsOut.length, "dogs,", Math.round(json.length / 1024), "KB");
+await writeFile("data/dogs-all.json", json);
+console.log("wrote data/dogs-all.json:", rowsOut.length, "dogs,", Math.round(json.length / 1024), "KB");

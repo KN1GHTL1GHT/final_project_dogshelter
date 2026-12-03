@@ -117,6 +117,7 @@ let visibleTicks = [];
 let hoveredDog = null;
 let slideTimer = null;
 let medianOpacity = 1; // the median lines fade in while the dots slide
+let fadedMedian = null; // the group whose median line is see-through right now
 
 // Timing, in milliseconds
 const SLIDE_MS = 1100; // how long one dot takes to slide to its new column
@@ -445,22 +446,6 @@ function paintDots() {
   });
   context.stroke();
 
-  // Median lines go down first so the dots sit on top of them
-  context.globalAlpha = medianOpacity;
-  context.strokeStyle = "#2a2520";
-  context.lineWidth = 3;
-  context.lineCap = "round";
-  context.beginPath();
-  VIEWS[currentView].groups.forEach(function (group) {
-    if (group.count === 0) return;
-    const y = yScale(group.median + 1);
-    context.moveTo(group.center - group.lineHalfWidth, y);
-    context.lineTo(group.center + group.lineHalfWidth, y);
-  });
-  context.stroke();
-  context.globalAlpha = 1;
-  context.lineCap = "butt";
-
   // Each dot gets a ring the color of the background around it. Where dots
   // are spaced out the ring is invisible; where they crowd or overlap it cuts
   // them apart so every dot still reads as its own dot.
@@ -491,6 +476,8 @@ function paintDots() {
     }
   });
 
+  paintMedianLines();
+
   if (hoveredDog) {
     context.beginPath();
     context.arc(hoveredDog.drawX, hoveredDog.y, currentRadius + 3, 0, Math.PI * 2);
@@ -498,6 +485,59 @@ function paintDots() {
     context.lineWidth = 2.5;
     context.stroke();
   }
+}
+
+// Median lines sit on top of the dots so they are easy to find. Each one is a
+// dark line inside a wider white band, so it stands out from both the cream
+// background and the dark dots. The one in fadedMedian is drawn see-through
+// so the dots under it can be seen.
+const MEDIAN_LINE_WIDTH = 3;
+const MEDIAN_HALO_WIDTH = 7;
+const FADED_MEDIAN_ALPHA = 0.15;
+
+function paintMedianLines() {
+  context.lineCap = "round";
+  VIEWS[currentView].groups.forEach(function (group) {
+    if (group.count === 0) return;
+    const y = yScale(group.median + 1);
+    context.globalAlpha = medianOpacity * (group === fadedMedian ? FADED_MEDIAN_ALPHA : 1);
+    [["#ffffff", MEDIAN_HALO_WIDTH], ["#2a2520", MEDIAN_LINE_WIDTH]].forEach(function ([color, width]) {
+      context.beginPath();
+      context.moveTo(group.center - group.lineHalfWidth, y);
+      context.lineTo(group.center + group.lineHalfWidth, y);
+      context.strokeStyle = color;
+      context.lineWidth = width;
+      context.stroke();
+    });
+  });
+  context.globalAlpha = 1;
+  context.lineCap = "butt";
+}
+
+// Makes one group's median line and number see-through (or none, with null)
+function setFadedMedian(group) {
+  if (group === fadedMedian) return;
+  fadedMedian = group;
+  medianLayer.selectAll("g").classed("is-faded", (other) => other === group);
+  if (size.width > 0) paintDots();
+}
+
+// The median line the pointer is on, if any
+function medianLineAt(pointerX, pointerY) {
+  const reach = MEDIAN_HALO_WIDTH / 2 + 3;
+  return VIEWS[currentView].groups.find(function (group) {
+    if (group.count === 0) return false;
+    return Math.abs(pointerX - group.center) <= group.lineHalfWidth && Math.abs(pointerY - yScale(group.median + 1)) <= reach;
+  });
+}
+
+// True when a dot is hidden under its column's median line or number
+function isUnderMedian(dog) {
+  const group = VIEWS[currentView].groups.find((g) => g.key === dog[VIEWS[currentView].field]);
+  const lineY = yScale(group.median + 1);
+  const underLine = Math.abs(dog.y - lineY) <= MEDIAN_HALO_WIDTH / 2 + currentRadius;
+  const underNumber = dog.y < lineY && dog.y > lineY - labelRoom.lineHeight - 6 && Math.abs(dog.drawX - group.center) < labelRoom.lineHeight * 1.6;
+  return underLine || underNumber ? group : null;
 }
 
 // Column labels and median marks for the current view
@@ -528,9 +568,10 @@ function drawColumns(animate) {
     .selectAll("g")
     .data(view.groups.filter((group) => group.count > 0))
     .join("g")
-    .attr("transform", (group) => `translate(${group.center}, ${yScale(group.median + 1)})`);
+    .attr("transform", (group) => `translate(${group.center}, ${yScale(group.median + 1)})`)
+    .classed("is-faded", (group) => group === fadedMedian);
 
-  // (the median line itself is painted on the canvas, underneath the dots)
+  // (the median line itself is painted on the canvas, see paintMedianLines)
   medians
     .append("text")
     .attr("class", "median-label")
@@ -552,6 +593,7 @@ function showView(viewKey) {
   if (viewKey === currentView || !VIEWS[viewKey]) return;
   currentView = viewKey;
   hideTooltip();
+  fadedMedian = null; // the lines are redrawn for the new view below
   if (size.width === 0) return; // nothing drawn yet; resizeChart() will use currentView
 
   const duration = reduceMotion ? 0 : SLIDE_MS;
@@ -624,6 +666,18 @@ function handlePointerMove(event) {
   } else {
     hideTooltip();
   }
+
+  // Fade the median line when the pointer is on it, or when the chosen dot
+  // is underneath it
+  setFadedMedian(medianLineAt(pointerX, pointerY) || (hoveredDog && isUnderMedian(hoveredDog)) || null);
+}
+
+// A finger lifting off the screen also counts as "leaving" the chart, which
+// would hide a tapped dot right away; only a mouse leaving should do that
+function handlePointerLeave(event) {
+  if (event.pointerType !== "mouse") return;
+  hideTooltip();
+  setFadedMedian(null);
 }
 
 function showTooltip(dog) {
@@ -664,16 +718,18 @@ const FADE_OUT_MS = 300; // matches the step fade in style.css (roughly)
 let activeStep = null;
 let stepTimers = [];
 
-// The active step is the last one whose text card has crossed a trigger line
+// The active step is the last one whose top edge has crossed a trigger line.
+// The line is low on the screen, so a step turns on while its blurb is still
+// coming up into view; by the time the blurb reaches its resting place
+// (centered on desktop, just under the chart on phones) it has faded in.
 function updateActiveStep() {
   const steps = Array.from(document.querySelectorAll(".step"));
   const isDesktop = window.matchMedia("(min-width: 1100px)").matches; // same breakpoint as style.css
-  // Phones: the chart covers the top of the screen, so the line sits low
-  const triggerLine = window.innerHeight * (isDesktop ? 0.7 : 0.85);
+  const triggerLine = window.innerHeight * (isDesktop ? 0.75 : 0.98);
 
   let active = steps[0];
   steps.forEach(function (step) {
-    if (step.querySelector(".step-card").getBoundingClientRect().top < triggerLine) active = step;
+    if (step.getBoundingClientRect().top < triggerLine) active = step;
   });
   activateStep(active);
 }
@@ -681,7 +737,8 @@ function updateActiveStep() {
 // Order of events when the step changes:
 //   1. the old card and photo fade out
 //   2. the dots slide to their new columns (only if the view changes)
-//   3. the new card and photo fade in from their own sides as the dots settle
+//   3. the new card and photo fade in from their own sides while the dots
+//      are still moving (waiting for the slide to finish felt late)
 function activateStep(step) {
   if (step === activeStep) return;
   const isFirst = activeStep === null;
@@ -698,7 +755,7 @@ function activateStep(step) {
   }
 
   const viewChanges = step.dataset.view !== currentView;
-  const fadeInAt = FADE_OUT_MS + (viewChanges ? SLIDE_MS * 0.7 : 0);
+  const fadeInAt = FADE_OUT_MS + (viewChanges ? SLIDE_MS * 0.3 : 0);
   stepTimers.push(setTimeout(() => showView(step.dataset.view), FADE_OUT_MS));
   stepTimers.push(setTimeout(() => step.classList.add("is-shown"), fadeInAt));
 }
@@ -737,7 +794,15 @@ async function start() {
   updateActiveStep();
   window.addEventListener("scroll", updateActiveStep, { passive: true });
   chartBox.addEventListener("pointermove", handlePointerMove);
-  chartBox.addEventListener("pointerleave", hideTooltip);
+  chartBox.addEventListener("pointerdown", handlePointerMove); // taps on phones
+  chartBox.addEventListener("pointerleave", handlePointerLeave);
+  // Tapping anywhere outside the chart closes a tapped dot's details
+  document.addEventListener("pointerdown", function (event) {
+    if (!chartBox.contains(event.target)) {
+      hideTooltip();
+      setFadedMedian(null);
+    }
+  });
 }
 
 start();
