@@ -660,19 +660,47 @@ function hideTooltip() {
 
 // ---------- Scroll steps ----------
 
-// The active step is the last one whose top has crossed a trigger line
+const FADE_OUT_MS = 300; // matches the step fade in style.css (roughly)
+let activeStep = null;
+let stepTimers = [];
+
+// The active step is the last one whose text card has crossed a trigger line
 function updateActiveStep() {
   const steps = Array.from(document.querySelectorAll(".step"));
   const isDesktop = window.matchMedia("(min-width: 1100px)").matches; // same breakpoint as style.css
-  const triggerLine = window.innerHeight * (isDesktop ? 0.6 : 0.88);
+  // Phones: the chart covers the top of the screen, so the line sits low
+  const triggerLine = window.innerHeight * (isDesktop ? 0.7 : 0.85);
 
   let active = steps[0];
   steps.forEach(function (step) {
-    if (step.getBoundingClientRect().top < triggerLine) active = step;
+    if (step.querySelector(".step-card").getBoundingClientRect().top < triggerLine) active = step;
   });
+  activateStep(active);
+}
 
-  steps.forEach((step) => step.classList.toggle("is-active", step === active));
-  showView(active.dataset.view);
+// Order of events when the step changes:
+//   1. the old card and photo fade out
+//   2. the dots slide to their new columns (only if the view changes)
+//   3. the new card and photo fade in from their own sides as the dots settle
+function activateStep(step) {
+  if (step === activeStep) return;
+  const isFirst = activeStep === null;
+  activeStep = step;
+
+  stepTimers.forEach(clearTimeout);
+  stepTimers = [];
+  document.querySelectorAll(".step.is-shown").forEach((other) => other.classList.remove("is-shown"));
+
+  if (isFirst || reduceMotion) {
+    showView(step.dataset.view);
+    step.classList.add("is-shown");
+    return;
+  }
+
+  const viewChanges = step.dataset.view !== currentView;
+  const fadeInAt = FADE_OUT_MS + (viewChanges ? SLIDE_MS * 0.7 : 0);
+  stepTimers.push(setTimeout(() => showView(step.dataset.view), FADE_OUT_MS));
+  stepTimers.push(setTimeout(() => step.classList.add("is-shown"), fadeInAt));
 }
 
 // ---------- Start ----------

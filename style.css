@@ -118,27 +118,80 @@ h1 {
   overflow: visible;
 }
 
+/* Mobile and tablet: the steps scroll up underneath the pinned chart like a
+   normal page. Each step is a card with a small round dog photo beside it;
+   the photo swaps sides from step to step. */
 .steps {
   display: flex;
   flex-direction: column;
-  padding: 0 1rem 30vh;
+  gap: 2rem;
+  padding: 1.5rem 1rem 40vh;
 }
 
 .step {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 60vh;
-  opacity: 0.35;
-  transition: opacity 0.3s;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 34svh;
 }
 
-.step.is-active {
+.step--right {
+  flex-direction: row-reverse;
+}
+
+.step-card {
+  flex: 1;
+  min-width: 0;
+  padding: 1rem 1.1rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+
+.step-photo {
+  flex: 0 0 4.75rem;
+  margin: 0;
+}
+
+.step-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: 50% 30%;
+  border-radius: 50%;
+  border: 3px solid var(--panel);
+  box-shadow: 0 2px 8px rgba(42, 37, 32, 0.18);
+}
+
+/* Fading: a step that isn't the current one is dimmed and nudged toward its
+   own side. When it becomes current it fades in and drifts into place.
+   On phones the dimmed steps stay faintly visible so scrolling feels normal. */
+.step-card,
+.step-photo {
+  opacity: 0.3;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.step--left .step-card,
+.step--right .step-photo {
+  transform: translateX(-0.75rem);
+}
+
+.step--right .step-card,
+.step--left .step-photo {
+  transform: translateX(0.75rem);
+}
+
+.step.is-shown .step-card,
+.step.is-shown .step-photo {
   opacity: 1;
+  transform: none;
 }
 
 .step h2 {
-  font-size: 1.5rem;
+  font-size: 1.35rem;
 }
 
 .step p {
@@ -152,7 +205,7 @@ h1 {
   color: var(--ink-soft);
 }
 
-/* Larger screens: bigger chart title and taller steps */
+/* Larger screens: bigger chart title */
 @media (min-width: 800px) {
   .chart-panel {
     padding: 1rem 1.25rem 0.75rem;
@@ -161,18 +214,23 @@ h1 {
   .chart-title {
     font-size: 1.4rem;
   }
+
+  .step-photo {
+    flex-basis: 6.5rem;
+  }
 }
 
 /* Wide screens: three columns. The chart sits in the middle one, and the two
    side columns always share the leftover width equally, so the chart stays
-   centered on the screen at any width. The steps scroll in the left column;
-   the right column is empty for now. Below 1100px there isn't room for three
-   columns, so the stacked layout above is used (its chart is full width, so
-   it is centered too). */
+   centered on the screen at any width. Each step is one screen tall and uses
+   both side columns: its text card on one side, a dog photo on the other.
+   Below 1100px the side columns would be too narrow, so the stacked layout
+   above is used instead. */
 @media (min-width: 1100px) {
   .scrolly {
+    --side-columns: minmax(16rem, 1fr) minmax(0, 64rem) minmax(16rem, 1fr);
     display: grid;
-    grid-template-columns: minmax(16rem, 1fr) minmax(0, 64rem) minmax(16rem, 1fr);
+    grid-template-columns: var(--side-columns);
   }
 
   .chart-panel {
@@ -186,14 +244,86 @@ h1 {
     border-right: 1px solid var(--rule);
   }
 
+  /* The steps lie over the whole row. Clicks pass through the empty middle
+     so the chart underneath can still be hovered. */
   .steps {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: 1;
-    padding: 0 1.5rem 10vh;
+    z-index: 2;
+    gap: 0;
+    padding: 0 0 20vh;
+    pointer-events: none;
   }
 
-  .step {
-    min-height: 90vh;
+  .step,
+  .step--right {
+    display: grid;
+    grid-template-columns: var(--side-columns);
+    align-items: center;
+    min-height: 100vh;
+  }
+
+  .step-card,
+  .step-photo {
+    grid-row: 1;
+    justify-self: center;
+    width: calc(100% - 2.5rem);
+    max-width: 22rem;
+    pointer-events: auto;
+  }
+
+  .step--left .step-card,
+  .step--right .step-photo {
+    grid-column: 1;
+  }
+
+  .step--right .step-card,
+  .step--left .step-photo {
+    grid-column: 3;
+  }
+
+  .step-photo {
+    max-width: 17rem;
+  }
+
+  .step-photo img {
+    aspect-ratio: 3 / 4;
+    border-radius: 12px;
+    border-width: 4px;
+  }
+
+  /* On wide screens the steps that aren't current are hidden completely,
+     with a bigger drift, so only one card and one photo show at a time */
+  .step-card,
+  .step-photo {
+    opacity: 0;
+  }
+
+  .step--left .step-card,
+  .step--right .step-photo {
+    transform: translateX(-2rem);
+  }
+
+  .step--right .step-card,
+  .step--left .step-photo {
+    transform: translateX(2rem);
+  }
+
+  .step h2 {
+    font-size: 1.5rem;
+  }
+}
+
+/* Readers who ask for less motion get the fades without the drift */
+@media (prefers-reduced-motion: reduce) {
+  .step-card,
+  .step-photo,
+  .step--left .step-card,
+  .step--right .step-card,
+  .step--left .step-photo,
+  .step--right .step-photo {
+    transform: none;
+    transition: opacity 0.2s linear;
   }
 }
 

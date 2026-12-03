@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>How long do Austin's shelter dogs wait?</title>
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js" defer></script>
-  <script src="script.js?v=14" defer></script>
+  <script src="script.js?v=15" defer></script>
 </head>
 <body>
   <header class="page-header">
@@ -33,43 +33,66 @@
       <div id="chart-summary" class="visually-hidden" aria-live="polite"></div>
     </section>
 
+    <!-- Each step has a text card on one side and a dog photo on the other.
+         The sides alternate: left, right, left, right. -->
     <div class="steps">
-      <article class="step" data-view="color">
-        <h2>Sorted by coat color</h2>
-        <p>
-          Dogs are lined up by the main coat color the shelter wrote down.
-          Height shows days in the shelter, on a stretched scale so the
-          many short stays don't pile into one corner.
-        </p>
-        <p class="step-stat" id="stat-color"></p>
+      <article class="step step--left" data-view="color">
+        <div class="step-card">
+          <h2>Sorted by coat color</h2>
+          <p>
+            Dogs are lined up by the main coat color the shelter wrote down.
+            Height shows days in the shelter, on a stretched scale so the
+            many short stays don't pile into one corner.
+          </p>
+          <p class="step-stat" id="stat-color"></p>
+        </div>
+        <figure class="step-photo">
+          <img src="images/shelter-dog.jpg" width="700" height="953"
+               alt="A brindle shelter dog with floppy ears and a white chest, smiling at the camera">
+        </figure>
       </article>
 
-      <article class="step" data-view="color">
-        <h2>Look for the short line</h2>
-        <p>
-          The dark line behind each column is the median: half of that group
-          left sooner, half waited longer. Hover or tap a dot to meet the dog.
-        </p>
+      <article class="step step--right" data-view="color">
+        <div class="step-card">
+          <h2>Look for the short line</h2>
+          <p>
+            The dark line behind each column is the median: half of that group
+            left sooner, half waited longer. Hover or tap a dot to meet the dog.
+          </p>
+        </div>
+        <figure class="step-photo">
+          <img src="images/shelter-dog.jpg" width="700" height="953" alt="" loading="lazy">
+        </figure>
       </article>
 
-      <article class="step" data-view="age">
-        <h2>Now sorted by age</h2>
-        <p>
-          Same dogs, same heights. Each dot only slides sideways into a
-          column for how old the dog was on the day it arrived. Dots keep
-          their coat color so you can follow them.
-        </p>
-        <p class="step-stat" id="stat-age"></p>
+      <article class="step step--left" data-view="age">
+        <div class="step-card">
+          <h2>Now sorted by age</h2>
+          <p>
+            Same dogs, same heights. Each dot only slides sideways into a
+            column for how old the dog was on the day it arrived. Dots keep
+            their coat color so you can follow them.
+          </p>
+          <p class="step-stat" id="stat-age"></p>
+        </div>
+        <figure class="step-photo">
+          <img src="images/shelter-dog.jpg" width="700" height="953" alt="" loading="lazy">
+        </figure>
       </article>
 
-      <article class="step" data-view="breed">
-        <h2>And by breed</h2>
-        <p>
-          One more sideways shuffle, this time into broad breed groups.
-          Shelter breed labels are often a best guess from how a dog looks,
-          so read these columns loosely.
-        </p>
-        <p class="step-stat" id="stat-breed"></p>
+      <article class="step step--right" data-view="breed">
+        <div class="step-card">
+          <h2>And by breed</h2>
+          <p>
+            One more sideways shuffle, this time into broad breed groups.
+            Shelter breed labels are often a best guess from how a dog looks,
+            so read these columns loosely.
+          </p>
+          <p class="step-stat" id="stat-breed"></p>
+        </div>
+        <figure class="step-photo">
+          <img src="images/shelter-dog.jpg" width="700" height="953" alt="" loading="lazy">
+        </figure>
       </article>
     </div>
   </main>
