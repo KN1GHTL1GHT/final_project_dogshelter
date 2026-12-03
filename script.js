@@ -13,19 +13,23 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24;
 // so the colors are bucketed into a few groups here.
 const COAT_GROUPS = [
   { key: "black", label: "Black", fill: "#2b2623", names: ["black", "black brown"] },
-  { key: "white", label: "White", fill: "#fffdf7", names: ["white", "albino"] },
+  { key: "white", label: "White", fill: "#ffffff", edge: "#8f8577", names: ["white", "albino"] },
   { key: "brown", label: "Brown", fill: "#7a4a2b", names: ["brown", "chocolate", "liver", "bronze"] },
   {
     key: "tan",
     label: "Tan & cream",
+    short: "Tan",
     fill: "#dcb783",
     names: ["tan", "cream", "buff", "fawn", "gold", "blonde", "apricot", "yellow", "yellow gold", "wheaten", "silver fawn"],
   },
   { key: "red", label: "Red", fill: "#b5532a", names: ["red", "red brown", "rust", "chestnut", "cinnamon"] },
-  { key: "grey", label: "Grey & blue", fill: "#7f8d9b", names: ["grey", "blue", "silver", "charcoal", "ghost grey"] },
+  { key: "grey", label: "Grey & blue", short: "Grey", fill: "#7f8d9b", names: ["grey", "blue", "silver", "charcoal", "ghost grey"] },
   { key: "brindle", label: "Brindle", fill: "#a8862a", names: [] },
-  { key: "other", label: "Patterned & other", fill: "#3f8f86", names: [] },
+  { key: "other", label: "Patterned & other", short: "Other", fill: "#3f8f86", names: [] },
 ];
+
+// Matches --panel in style.css: the chart's background color
+const PANEL_COLOR = "#fbf8f1";
 
 const AGE_GROUPS = [
   { key: "a0", label: "Under 6 mo", maxYears: 0.5 },
@@ -39,15 +43,15 @@ const AGE_GROUPS = [
 // Breed is also free text (110 different names in this sample), and shelter
 // breed labels are often a best guess from looks. These are broad buckets.
 const BREED_GROUPS = [
-  { key: "pit", label: "Pit bull type" },
-  { key: "retriever", label: "Labs & retrievers" },
+  { key: "pit", label: "Pit bull type", short: "Pit bull" },
+  { key: "retriever", label: "Labs & retrievers", short: "Labs" },
   { key: "shepherd", label: "Shepherds" },
   { key: "small", label: "Small breeds" },
-  { key: "guardian", label: "Guardians & mastiffs" },
+  { key: "guardian", label: "Guardians & mastiffs", short: "Guardians" },
   { key: "herding", label: "Herding" },
-  { key: "hound", label: "Hounds & pointers" },
-  { key: "northern", label: "Huskies & spitz" },
-  { key: "other", label: "Mixed & other" },
+  { key: "hound", label: "Hounds & pointers", short: "Hounds" },
+  { key: "northern", label: "Huskies & spitz", short: "Huskies" },
+  { key: "other", label: "Mixed & other", short: "Mixed" },
 ];
 
 const VIEWS = {
@@ -55,9 +59,6 @@ const VIEWS = {
   age: { key: "age", title: "Days in the shelter, by age at arrival", field: "ageGroup", groups: AGE_GROUPS },
   breed: { key: "breed", title: "Days in the shelter, by breed group", field: "breedGroup", groups: BREED_GROUPS },
 };
-
-// The view with the most columns decides how small the dots and margins get
-const MOST_COLUMNS = Math.max(COAT_GROUPS.length, AGE_GROUPS.length, BREED_GROUPS.length);
 
 function coatGroupOf(colorName) {
   const name = colorName.toLowerCase();
@@ -109,11 +110,18 @@ let dogs = [];
 let currentView = "color";
 let size = { width: 0, height: 0 };
 let yScale;
-let currentRadius = 3;
+let currentRadius = 3; // how big each dot is drawn
+let dotSpacing = 7; // distance between the centers of two neighboring dots
+let dotGap = 1; // the empty ring left around every dot
 let visibleTicks = [];
 let hoveredDog = null;
 let slideTimer = null;
 let medianOpacity = 1; // the median lines fade in while the dots slide
+
+// Timing, in milliseconds
+const SLIDE_MS = 1100; // how long one dot takes to slide to its new column
+const STAGGER_MS = 400; // the last dot starts this much later than the first
+
 
 const svg = d3.select("#swarm");
 const gridLayer = svg.append("g");
@@ -163,43 +171,141 @@ async function loadDogs() {
 
 // ---------- Layout ----------
 
+// Column labels are tilted 45 degrees (the small columns are too narrow for
+// flat labels). The margins are sized from the real label text, so they grow
+// when the text is bigger: on desktop, or when someone raises their browser's
+// font size (WCAG 1.4.4, Resize Text).
+const LABEL_ANGLE = 45;
+const LABEL_OFFSET = 12; // gap between the bottom of the plot and the labels
+let labelRoom = { left: 80, bottom: 110, lineHeight: 18 };
+
 function getMargins() {
-  const narrow = size.width < 600;
-  const left = narrow ? 62 : 74;
-  // When the columns get skinny their labels tilt, which needs more room
-  const tiltedLabels = (size.width - left - 8) / MOST_COLUMNS < 88;
-  return { top: 14, right: 8, bottom: tiltedLabels ? 96 : 44, left: left };
+  return { top: 8, right: 8, bottom: labelRoom.bottom, left: labelRoom.left };
 }
 
-// Picks a dot size that lets the most crowded column of any view still fit:
-// the more dogs that share a column, the smaller every dot has to be.
-function dotRadius() {
-  const margin = getMargins();
-  const plotWidth = size.width - margin.left - margin.right;
-  const plotHeight = size.height - margin.top - margin.bottom;
+// On phone-width screens the long group names are swapped for short ones
+function columnLabel(group) {
+  return size.width < 600 && group.short ? group.short : group.label;
+}
 
-  const roomPerDog = d3.min(Object.values(VIEWS), function (view) {
-    const band = plotWidth / view.groups.length;
-    const biggest = d3.max(view.groups, (group) => dogs.filter((dog) => dog[view.field] === group.key).length);
-    return (band * plotHeight) / biggest;
+// Draws every label invisibly, exactly as the chart draws it (same class, same
+// tilt), measures how far it reaches, then removes it. Measuring the real
+// rotated text means the margins fit whatever font and size the browser uses.
+function measureLabels() {
+  const probe = svg.append("g").attr("opacity", 0);
+  const svgBox = svg.node().getBoundingClientRect();
+
+  const tickWidths = DAY_TICKS.map(function (tick) {
+    return probe.append("text").attr("class", "axis-label").text(tick.label).node().getBBox().width;
   });
 
-  return Math.min(3.2, Math.max(0.9, Math.sqrt(roomPerDog) * 0.25));
+  // Each tilted label hangs down and to the left of its column's center
+  const reach = {};
+  let deepest = 0;
+  let lineHeight = 0;
+  Object.values(VIEWS).forEach(function (view) {
+    view.groups.forEach(function (group) {
+      const text = probe
+        .append("text")
+        .attr("class", "column-label")
+        .attr("text-anchor", "end")
+        .attr("dy", "0.7em")
+        .attr("transform", `rotate(-${LABEL_ANGLE})`)
+        .text(columnLabel(group))
+        .node();
+      const box = text.getBoundingClientRect();
+      reach[view.key + "/" + group.key] = svgBox.left - box.left; // how far left of the center it goes
+      deepest = Math.max(deepest, box.bottom - svgBox.top); // how far below the baseline it goes
+      lineHeight = Math.max(lineHeight, text.getBBox().height);
+    });
+  });
+  probe.remove();
+
+  labelRoom = {
+    left: Math.ceil(d3.max(tickWidths) + 14),
+    bottom: Math.ceil(LABEL_OFFSET + deepest + 6),
+    lineHeight: lineHeight,
+    reach: reach,
+  };
+}
+
+// If the first column's label would hang past the left edge of the chart,
+// widen the left margin until it fits
+function makeRoomForFirstLabels() {
+  let extra = 0;
+  Object.values(VIEWS).forEach(function (view) {
+    const first = view.groups[0];
+    const overhang = labelRoom.reach[view.key + "/" + first.key] + 4 - first.center;
+    extra = Math.max(extra, overhang);
+  });
+  if (extra <= 0) return false;
+  labelRoom.left += Math.ceil(extra);
+  return true;
+}
+
+// Busier columns get more width, so dots in crowded columns have room to spread
+// out. Width grows with (number of dogs)^0.75, and no column gets so narrow
+// that its label would collide with the next one.
+function placeColumns(view) {
+  const margin = getMargins();
+  const plotWidth = size.width - margin.left - margin.right;
+  // A tilted label needs about 1.5 lines of width so it doesn't run into its neighbor
+  const minWidth = Math.max(plotWidth * 0.045, labelRoom.lineHeight * 1.5);
+
+  view.groups.forEach((group) => (group.count = dogs.filter((dog) => dog[view.field] === group.key).length));
+  const weights = view.groups.map((group) => Math.pow(group.count, 0.75));
+  let widths = weights.map((weight) => Math.max(minWidth, (weight / d3.sum(weights)) * plotWidth));
+  const total = d3.sum(widths);
+  widths = widths.map((width) => (width / total) * plotWidth);
+
+  let left = margin.left;
+  view.groups.forEach(function (group, index) {
+    group.band = widths[index];
+    group.center = left + widths[index] / 2;
+    group.halfWidth = widths[index] / 2 - 5; // dots stay inside this
+    group.lineHalfWidth = widths[index] / 2 - 1; // the median line pokes out past the dots
+    left += widths[index];
+  });
+}
+
+// Picks the dot spacing from how crowded the busiest spots are. For every dog
+// we count the dogs in its column within 6px above or below it. The spacing is
+// set so that 99% of dogs have room for a dot of their own; the busiest 1% overlap.
+function chooseDotSize() {
+  const window = 12;
+  const densities = [];
+
+  Object.values(VIEWS).forEach(function (view) {
+    view.groups.forEach(function (group) {
+      const ys = dogs.filter((dog) => dog[view.field] === group.key).map((dog) => dog.y).sort((a, b) => a - b);
+      const area = 2 * group.halfWidth * window;
+      let low = 0;
+      let high = 0;
+      ys.forEach(function (y) {
+        while (y - ys[low] > window / 2) low++;
+        while (high < ys.length && ys[high] - y <= window / 2) high++;
+        densities.push((high - low) / area);
+      });
+    });
+  });
+
+  const busy = d3.quantile(densities, 0.99);
+  // Dots packed in a honeycomb need 0.866 x spacing² of space each; the greedy
+  // beeswarm packs a little looser than that, hence the 0.92
+  dotSpacing = Math.min(8, Math.sqrt(1 / (0.866 * busy)) * 0.92);
+  dotGap = Math.min(1.6, Math.max(0.8, dotSpacing * 0.25));
+  currentRadius = Math.max(0.6, (dotSpacing - dotGap) / 2);
 }
 
 // Places every dog in its column for one view. Each dot keeps its exact y and
 // is nudged sideways until it stops touching dots that are already placed.
 function layoutView(view) {
-  const margin = getMargins();
-  const band = (size.width - margin.left - margin.right) / view.groups.length;
-  const halfWidth = band / 2 - 6; // dots stay inside this
-  const lineHalfWidth = band / 2 - 1; // the median line pokes out past the dots
-  const radius = currentRadius;
-  const gap = radius * 2 + Math.min(0.6, radius * 0.3);
-  const step = radius * 0.5;
+  const gap = dotSpacing;
+  const step = dotSpacing * 0.25;
 
-  view.groups.forEach(function (group, groupIndex) {
-    const center = margin.left + band * (groupIndex + 0.5);
+  view.groups.forEach(function (group) {
+    const center = group.center;
+    const halfWidth = group.halfWidth;
     const members = dogs.filter((dog) => dog[view.field] === group.key).sort((a, b) => a.y - b.y);
     const placed = [];
 
@@ -226,10 +332,6 @@ function layoutView(view) {
       dog.x[view.key] = center + offset;
     });
 
-    group.center = center;
-    group.halfWidth = halfWidth;
-    group.lineHalfWidth = lineHalfWidth;
-    group.count = members.length;
     group.median = d3.median(members, (dog) => dog.days);
   });
 }
@@ -247,6 +349,8 @@ function touches(placed, x, y, gap) {
 
 // ---------- Drawing ----------
 
+const Y_CAP_DAYS = 730; // top of the y axis: 2 years
+
 const DAY_TICKS = [
   { days: 0, label: "Same day" },
   { days: 1, label: "1 day" },
@@ -257,16 +361,20 @@ const DAY_TICKS = [
   { days: 90, label: "3 months" },
   { days: 180, label: "6 months" },
   { days: 365, label: "1 year" },
-  { days: 730, label: "2 years" },
+  { days: 730, label: "2+ years" },
 ];
 
 // Measures the chart box, rebuilds the scale and all layouts, then draws
 function resizeChart() {
   size = { width: chartBox.clientWidth, height: chartBox.clientHeight };
   if (size.width === 0 || size.height === 0) return;
-  const margin = getMargins();
 
+  // Match the SVG's coordinates to its new size BEFORE measuring labels.
+  // (Measuring first, while the old viewBox still scaled everything, made the
+  // margins too small after a window resize, which cut labels off.)
   svg.attr("viewBox", `0 0 ${size.width} ${size.height}`);
+  measureLabels();
+  const margin = getMargins();
 
   // Size the canvas for sharp dots on high-resolution screens
   const pixelRatio = window.devicePixelRatio || 1;
@@ -275,14 +383,19 @@ function resizeChart() {
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
   // Log scale on (days + 1) so same-day stays still have a place to sit
-  const maxDays = d3.max(dogs, (dog) => dog.days);
+  // The axis stops at 2 years. Only 10 of 7,000+ dogs stayed longer, and
+  // stretching the axis for them left a mostly empty band under the legend.
+  // Those few dogs sit on the top "2+ years" line (their tooltip has the real stay).
+  const maxDays = Y_CAP_DAYS;
   yScale = d3
     .scaleLog()
     .domain([1, maxDays + 1])
     .range([size.height - margin.bottom, margin.top]);
 
-  dogs.forEach((dog) => (dog.y = yScale(dog.days + 1)));
-  currentRadius = dotRadius();
+  dogs.forEach((dog) => (dog.y = yScale(Math.min(dog.days, Y_CAP_DAYS) + 1)));
+  Object.values(VIEWS).forEach(placeColumns);
+  if (makeRoomForFirstLabels()) Object.values(VIEWS).forEach(placeColumns);
+  chooseDotSize();
   Object.values(VIEWS).forEach(layoutView);
 
   // Jump straight to the current view (no slide while resizing)
@@ -290,16 +403,20 @@ function resizeChart() {
   medianOpacity = 1;
   dogs.forEach((dog) => (dog.drawX = dog.x[currentView]));
 
-  drawAxis(margin, maxDays);
+  drawAxis(getMargins(), maxDays);
   paintDots();
   drawColumns(false);
-  writeStat(VIEWS.color, "#stat-color");
-  writeStat(VIEWS.age, "#stat-age");
-  writeStat(VIEWS.breed, "#stat-breed");
 }
 
 function drawAxis(margin, maxDays) {
-  visibleTicks = DAY_TICKS.filter((tick) => tick.days <= maxDays);
+  // Skip a tick if it would sit too close to the last one kept (short charts)
+  let lastY = Infinity;
+  visibleTicks = DAY_TICKS.filter(function (tick) {
+    const y = yScale(tick.days + 1);
+    if (tick.days > maxDays || lastY - y < labelRoom.lineHeight) return false;
+    lastY = y;
+    return true;
+  });
 
   gridLayer
     .selectAll("text")
@@ -344,10 +461,20 @@ function paintDots() {
   context.globalAlpha = 1;
   context.lineCap = "butt";
 
-  // One path per coat color, so the fill style only changes eight times
-  context.strokeStyle = "rgba(42, 37, 32, 0.55)";
-  context.lineWidth = Math.min(0.6, currentRadius * 0.35);
+  // Each dot gets a ring the color of the background around it. Where dots
+  // are spaced out the ring is invisible; where they crowd or overlap it cuts
+  // them apart so every dot still reads as its own dot.
+  // One path per coat color, so the style only changes a few times per frame.
   COAT_GROUPS.forEach(function (group) {
+    context.beginPath();
+    group.dogs.forEach(function (dog) {
+      context.moveTo(dog.drawX + currentRadius + dotGap / 2, dog.y);
+      context.arc(dog.drawX, dog.y, currentRadius + dotGap / 2, 0, Math.PI * 2);
+    });
+    context.strokeStyle = PANEL_COLOR;
+    context.lineWidth = dotGap;
+    context.stroke();
+
     context.beginPath();
     group.dogs.forEach(function (dog) {
       context.moveTo(dog.drawX + currentRadius, dog.y);
@@ -355,7 +482,13 @@ function paintDots() {
     });
     context.fillStyle = group.fill;
     context.fill();
-    context.stroke();
+
+    // White dots would vanish into the cream background without an edge
+    if (group.edge) {
+      context.strokeStyle = group.edge;
+      context.lineWidth = Math.min(0.7, currentRadius * 0.4);
+      context.stroke();
+    }
   });
 
   if (hoveredDog) {
@@ -372,7 +505,6 @@ function drawColumns(animate) {
   const view = VIEWS[currentView];
   const margin = getMargins();
   const baseline = size.height - margin.bottom;
-  const tilted = view.groups[0].halfWidth < 38;
   const fade = animate && !reduceMotion ? 500 : 0;
 
   columnLayer.selectAll("*").remove();
@@ -382,23 +514,15 @@ function drawColumns(animate) {
     .selectAll("g")
     .data(view.groups)
     .join("g")
-    .attr("transform", (group) => `translate(${group.center}, ${baseline + 16})`);
+    .attr("transform", (group) => `translate(${group.center}, ${baseline + LABEL_OFFSET})`);
 
   columns
     .append("text")
     .attr("class", "column-label")
-    .attr("text-anchor", tilted ? "end" : "middle")
-    .attr("transform", tilted ? "rotate(-40)" : null)
-    .text((group) => group.label);
-
-  if (!tilted) {
-    columns
-      .append("text")
-      .attr("class", "column-count")
-      .attr("text-anchor", "middle")
-      .attr("y", 15)
-      .text((group) => group.count + " dogs");
-  }
+    .attr("text-anchor", "end")
+    .attr("dy", "0.7em")
+    .attr("transform", `rotate(-${LABEL_ANGLE})`)
+    .text(columnLabel);
 
   const medians = medianLayer
     .selectAll("g")
@@ -412,7 +536,7 @@ function drawColumns(animate) {
     .attr("class", "median-label")
     .attr("text-anchor", "middle")
     .attr("y", -5)
-    .text((group) => Math.round(group.median) + (tilted ? "d" : " days"));
+    .text((group) => Math.round(group.median) + (group.band < labelRoom.lineHeight * 4.5 ? "d" : " days"));
 
   columnLayer.attr("opacity", 0).transition().duration(fade).attr("opacity", 1);
   medianLayer.attr("opacity", 0).transition().delay(fade).duration(fade).attr("opacity", 1);
@@ -430,8 +554,8 @@ function showView(viewKey) {
   hideTooltip();
   if (size.width === 0) return; // nothing drawn yet; resizeChart() will use currentView
 
-  const duration = reduceMotion ? 0 : 1100;
-  const longestDelay = 400;
+  const duration = reduceMotion ? 0 : SLIDE_MS;
+  const longestDelay = STAGGER_MS;
   dogs.forEach((dog) => (dog.slideFrom = dog.drawX));
 
   if (slideTimer) slideTimer.stop();
@@ -539,7 +663,7 @@ function hideTooltip() {
 // The active step is the last one whose top has crossed a trigger line
 function updateActiveStep() {
   const steps = Array.from(document.querySelectorAll(".step"));
-  const isDesktop = window.matchMedia("(min-width: 800px)").matches;
+  const isDesktop = window.matchMedia("(min-width: 1100px)").matches; // same breakpoint as style.css
   const triggerLine = window.innerHeight * (isDesktop ? 0.6 : 0.88);
 
   let active = steps[0];
@@ -564,6 +688,19 @@ async function start() {
 
   // Each coat group keeps its own list of dogs so they can be painted together
   COAT_GROUPS.forEach((group) => (group.dogs = dogs.filter((dog) => dog.coatGroup === group.key)));
+
+  // Group sizes, medians and the step stats depend only on the data, so they
+  // are worked out once here
+  Object.values(VIEWS).forEach(function (view) {
+    view.groups.forEach(function (group) {
+      const members = dogs.filter((dog) => dog[view.field] === group.key);
+      group.count = members.length;
+      group.median = d3.median(members, (dog) => dog.days);
+    });
+  });
+  writeStat(VIEWS.color, "#stat-color");
+  writeStat(VIEWS.age, "#stat-age");
+  writeStat(VIEWS.breed, "#stat-breed");
 
   drawLegend();
   document.querySelector("#dog-count").textContent = dogs.length.toLocaleString("en-US");

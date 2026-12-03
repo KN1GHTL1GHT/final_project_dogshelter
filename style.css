@@ -1,3 +1,9 @@
+.andika-regular {
+  font-family: "Andika", sans-serif;
+  font-weight: 400;
+  font-style: normal;
+}
+
 :root {
   --paper: #f5f0e6;
   --panel: #fbf8f1;
@@ -15,13 +21,13 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: system-ui, -apple-system, "Andika", sans-serif;
   line-height: 1.5;
 }
 
 h1,
 h2 {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: system-ui, -apple-system, "Andika", sans-serif;
   font-weight: 700;
   line-height: 1.15;
   margin: 0;
@@ -107,6 +113,11 @@ h1 {
   height: 100%;
 }
 
+/* Safety net: if a label ever pokes past the chart's edge, show it anyway */
+.chart svg {
+  overflow: visible;
+}
+
 .steps {
   display: flex;
   flex-direction: column;
@@ -141,30 +152,44 @@ h1 {
   color: var(--ink-soft);
 }
 
-/* Desktop: steps on the left, chart pinned on the right */
+/* Larger screens: bigger chart title and taller steps */
 @media (min-width: 800px) {
-  .scrolly {
-    flex-direction: row-reverse;
-    max-width: 82rem;
-    margin: 0 auto;
-  }
-
   .chart-panel {
-    flex: 1;
-    min-width: 0;
-    height: 100vh;
-    padding: 1.25rem 1.25rem 0.75rem;
-    border-bottom: none;
-    border-left: 1px solid var(--rule);
+    padding: 1rem 1.25rem 0.75rem;
   }
 
   .chart-title {
     font-size: 1.4rem;
   }
+}
+
+/* Wide screens: three columns. The chart sits in the middle one, and the two
+   side columns always share the leftover width equally, so the chart stays
+   centered on the screen at any width. The steps scroll in the left column;
+   the right column is empty for now. Below 1100px there isn't room for three
+   columns, so the stacked layout above is used (its chart is full width, so
+   it is centered too). */
+@media (min-width: 1100px) {
+  .scrolly {
+    display: grid;
+    grid-template-columns: minmax(16rem, 1fr) minmax(0, 64rem) minmax(16rem, 1fr);
+  }
+
+  .chart-panel {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start; /* lets the panel stay pinned while the steps scroll */
+    height: 100vh;
+    padding: 1.25rem 1.25rem 0.75rem;
+    border-bottom: none;
+    border-left: 1px solid var(--rule);
+    border-right: 1px solid var(--rule);
+  }
 
   .steps {
-    flex: 0 0 20rem;
-    padding: 0 2rem 10vh;
+    grid-column: 1;
+    grid-row: 1;
+    padding: 0 1.5rem 10vh;
   }
 
   .step {
@@ -181,7 +206,7 @@ h1 {
   margin: 0.35rem 0 0;
   padding: 0 0.25rem;
   list-style: none;
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   color: var(--ink-soft);
 }
 
@@ -200,17 +225,20 @@ h1 {
 
 @media (min-width: 800px) {
   .legend {
-    font-size: 0.8rem;
+    font-size: 0.9375rem;
   }
 }
 
 /* ---------- Chart pieces ---------- */
 
+/* Axis text is sized in rem so it follows the reader's browser font size
+   (WCAG 1.4.4). 14px on phones, 16px (body text size) from tablet width up.
+   Colors: --ink-soft is 5.7:1 and --ink 14.3:1 on the chart background,
+   above the 4.5:1 that WCAG 1.4.3 asks for. */
 .axis-label,
-.column-label,
-.column-count {
+.column-label {
   fill: var(--ink-soft);
-  font-size: 11px;
+  font-size: 0.875rem;
 }
 
 .column-label {
@@ -228,7 +256,7 @@ h1 {
 
 .median-label {
   fill: var(--ink);
-  font-size: 10px;
+  font-size: 0.8125rem;
   font-weight: 700;
   paint-order: stroke;
   stroke: var(--panel);
@@ -243,7 +271,7 @@ h1 {
   background: var(--ink);
   color: var(--paper);
   border-radius: 6px;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   line-height: 1.35;
   pointer-events: none;
 }
@@ -251,6 +279,17 @@ h1 {
 .tooltip strong {
   display: block;
   font-size: 0.95rem;
+}
+
+@media (min-width: 800px) {
+  .axis-label,
+  .column-label {
+    font-size: 1rem;
+  }
+
+  .median-label {
+    font-size: 0.875rem;
+  }
 }
 
 /* ---------- Helpers ---------- */
