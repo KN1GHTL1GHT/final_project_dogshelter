@@ -17,7 +17,8 @@
   box-sizing: border-box;
 }
 /*TODO: AI acknowledgement, Improve the Design layouts (card graph card is good, make it look nicer/ transitions)
-Add additional interactions with each graph to show additional findings, mobile dog card layout improvement*/
+Add additional interactions with each graph to show additional findings, mobile dog card layout improvement,
+click on open space will deselect current dog. Stretch Goals: Search on the graph*/
 
 
 /* The dog-toy pattern repeats across the whole page. The tile image is
