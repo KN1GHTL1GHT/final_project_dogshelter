@@ -26,7 +26,11 @@
 body {
   margin: 0;
   background-color: var(--paper);
-  background-image: url("images/background.webp");
+  /* A see-through layer of the paper color sits on top of the pattern to
+     soften it. Raise 0.45 for a fainter pattern, lower it for a stronger one. */
+  background-image:
+    linear-gradient(rgba(245, 240, 230, 0.45), rgba(245, 240, 230, 0.45)),
+    url("images/background.webp");
   background-repeat: repeat;
   background-size: 360px 360px;
   color: var(--ink);
@@ -160,7 +164,7 @@ h1 {
   display: flex;
   align-items: flex-start; /* sticky children need to start at the top */
   gap: 0.6rem;
-  min-height: 95svh;
+  min-height: 150svh; /* the blurb holds still for about 110svh of scrolling */
 }
 
 .step--right {
@@ -200,14 +204,19 @@ h1 {
   margin: 0;
 }
 
+.step-photo img.is-swapping {
+  opacity: 0;
+}
+
 .step-photo img {
   display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 1;
   object-fit: cover;
-  object-position: 50% 30%;
+  object-position: 50% 35%;
   border-radius: 50%;
+  transition: opacity 0.25s ease;
   border: 3px solid var(--panel);
   box-shadow: 0 2px 8px rgba(42, 37, 32, 0.18);
 }
@@ -306,11 +315,7 @@ h1 {
     display: grid;
     grid-template-columns: var(--side-columns);
     align-items: start;
-    min-height: 180vh; /* the blurb holds still for the extra 80vh */
-  }
-
-  .step:last-child {
-    min-height: 140vh;
+    min-height: 250vh; /* the blurb holds still for 150vh of scrolling */
   }
 
   .step-side {

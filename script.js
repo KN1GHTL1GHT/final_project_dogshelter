@@ -40,7 +40,7 @@ const AGE_GROUPS = [
   { key: "a5", label: "8+ yr", maxYears: Infinity },
 ];
 
-// Breed is also free text (110 different names in this sample), and shelter
+// Breed is also free text (108 different names in this data), and shelter
 // breed labels are often a best guess from looks. These are broad buckets.
 const BREED_GROUPS = [
   { key: "pit", label: "Pit bull type", short: "Pit bull" },
@@ -54,7 +54,11 @@ const BREED_GROUPS = [
   { key: "other", label: "Mixed & other", short: "Mixed" },
 ];
 
+// The opening view: every dog in one shared column, before any sorting
+const ALL_GROUPS = [{ key: "all", label: "All adopted dogs", short: "All dogs", compareName: "overall" }];
+
 const VIEWS = {
+  all: { key: "all", title: "Days in the shelter, all adopted dogs", field: "allGroup", groups: ALL_GROUPS, columnShare: 0.45 },
   color: { key: "color", title: "Days in the shelter, by coat color", field: "coatGroup", groups: COAT_GROUPS },
   age: { key: "age", title: "Days in the shelter, by age at arrival", field: "ageGroup", groups: AGE_GROUPS },
   breed: { key: "breed", title: "Days in the shelter, by breed group", field: "breedGroup", groups: BREED_GROUPS },
@@ -107,7 +111,7 @@ function ageGroupOf(years) {
 // ---------- Page state ----------
 
 let dogs = [];
-let currentView = "color";
+let currentView = "all";
 let size = { width: 0, height: 0 };
 let yScale;
 let currentRadius = 3; // how big each dot is drawn
@@ -161,6 +165,7 @@ async function loadDogs() {
       coatGroup: coatGroupOf(record.color),
       ageGroup: ageGroupOf(ageYears),
       breedGroup: breedGroupOf(record.breed),
+      allGroup: "all",
       order: index,
       x: {}, // one x position per view, filled in by layoutView()
       y: 0,
@@ -260,7 +265,13 @@ function placeColumns(view) {
   const total = d3.sum(widths);
   widths = widths.map((width) => (width / total) * plotWidth);
 
-  let left = margin.left;
+  // A view with one column (all dogs) gets a single centered swarm instead of
+  // the whole width, so it still reads as a column
+  if (view.columnShare) {
+    widths = [plotWidth * view.columnShare];
+  }
+
+  let left = view.columnShare ? margin.left + (plotWidth - widths[0]) / 2 : margin.left;
   view.groups.forEach(function (group, index) {
     group.band = widths[index];
     group.center = left + widths[index] / 2;
@@ -385,7 +396,7 @@ function resizeChart() {
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
   // Log scale on (days + 1) so same-day stays still have a place to sit
-  // The axis stops at 2 years. Only 10 of 7,000+ dogs stayed longer, and
+  // The axis stops at 2 years. Only 4 of the 1,400 dogs stayed longer, and
   // stretching the axis for them left a mostly empty band under the legend.
   // Those few dogs sit on the top "2+ years" line (their tooltip has the real stay).
   const maxDays = Y_CAP_DAYS;
@@ -728,6 +739,39 @@ function hideTooltip() {
 
 // ---------- The dog card under the photo ----------
 
+// One stand-in photo per breed group (web-sized copies in images/cards/).
+// "position" is where to center the crop so the dog's face stays in frame.
+const BREED_PHOTOS = {
+  pit: { name: "a pit bull type dog", alt: "A brindle pit bull type dog with a white chest, smiling at the camera", position: "50% 35%" },
+  retriever: { name: "a Lab", alt: "A yellow Labrador retriever sitting on artificial grass", position: "50% 25%" },
+  shepherd: { name: "a shepherd", alt: "A black and tan German shepherd lying on grass, looking up", position: "50% 40%" },
+  small: { name: "a small breed dog", alt: "A small tricolor dog with big upright ears", position: "50% 40%" },
+  guardian: { name: "a mastiff", alt: "A large fawn mastiff with a dark muzzle, sitting in a shelter yard", position: "50% 30%" },
+  herding: { name: "a herding dog", alt: "A brown and white border collie tilting its head", position: "55% 50%" },
+  hound: { name: "a hound", alt: "A black and tan coonhound with long ears, standing on grass", position: "55% 30%" },
+  northern: { name: "a husky", alt: "A red and white husky with pale blue eyes", position: "50% 40%" },
+  other: { name: "a mixed breed dog", alt: "A reddish brown mixed breed dog with a purple collar, looking up", position: "50% 35%" },
+};
+const DEFAULT_PHOTO = "pit"; // shown until a dog is picked
+
+// Every step has its own copy of the photo; all of them show the picked
+// dog's breed group. Only the first copy has alt text, so a screen reader
+// doesn't hear the same description four times.
+function updatePhotos() {
+  const key = selectedDog ? selectedDog.breedGroup : DEFAULT_PHOTO;
+  const photo = BREED_PHOTOS[key];
+  document.querySelectorAll(".step-photo img").forEach(function (img, index) {
+    img.style.objectPosition = photo.position;
+    if ((img.dataset.breed || DEFAULT_PHOTO) === key) return; // the HTML starts on the pit bull photo
+    img.dataset.breed = key;
+    img.alt = index === 0 ? photo.alt : "";
+    // Fade the old picture out, swap it, fade the new one in once it loads
+    img.classList.add("is-swapping");
+    img.onload = img.onerror = () => img.classList.remove("is-swapping");
+    img.src = `images/cards/${key}.jpg`;
+  });
+}
+
 // Clicking (or tapping) a dot picks that dog. Its record fills the card under
 // the dog photo beside the chart. Clicking empty chart space keeps the
 // current dog, so a near miss doesn't wipe the card.
@@ -740,6 +784,7 @@ function selectDog(dog) {
   selectedDog = dog;
   if (size.width > 0) paintDots();
   renderProfiles();
+  updatePhotos();
   document.querySelector("#dog-announcer").textContent = dog ? profileSentence(dog) : "";
 }
 
@@ -758,7 +803,7 @@ function compareToMedian(dog) {
   const group = groupOfDog(dog);
   const median = Math.round(group.median);
   const gap = Math.round(dog.days) - median;
-  const name = group.label.toLowerCase();
+  const name = group.compareName || group.label.toLowerCase();
   if (gap === 0) return `Right at the ${name} median of ${median} days.`;
   const amount = Math.abs(gap) + (Math.abs(gap) === 1 ? " day" : " days");
   return `${amount} ${gap > 0 ? "longer" : "shorter"} than the ${name} median of ${median}.`;
@@ -817,7 +862,7 @@ function renderProfiles() {
 
     addLine(caption, "profile-compare", compareToMedian(dog));
     addLine(caption, "profile-details", `${dog.breed} · ${coat.toLowerCase()} · ${describeAge(dog.ageYears)} at arrival`);
-    addLine(caption, "profile-note", "Stand-in photo. The details are this dog's shelter record.");
+    addLine(caption, "profile-note", `Stand-in photo of ${BREED_PHOTOS[dog.breedGroup].name}. The details are this dog's shelter record.`);
   });
 }
 
@@ -836,11 +881,13 @@ function updateActiveStep() {
   const isDesktop = window.matchMedia("(min-width: 1100px)").matches; // same breakpoint as style.css
   const triggerLine = window.innerHeight * (isDesktop ? 0.75 : 0.98);
 
-  let active = steps[0];
+  // No step yet (still reading the header): nothing is shown
+  let active = null;
   steps.forEach(function (step) {
     if (step.getBoundingClientRect().top < triggerLine) active = step;
   });
   activateStep(active);
+  pageReady = true;
 }
 
 // Order of events when the step changes:
@@ -848,25 +895,34 @@ function updateActiveStep() {
 //   2. the dots slide to their new columns (only if the view changes)
 //   3. the new card and photo fade in from their own sides while the dots
 //      are still moving (waiting for the slide to finish felt late)
+// Every step changes the view, and every blurb (the first one too) uses the
+// same timing, so they all phase in the same way.
+const FADE_IN_AT_MS = FADE_OUT_MS + SLIDE_MS * 0.3;
+let pageReady = false; // false only for the very first check, as the page loads
+
 function activateStep(step) {
   if (step === activeStep) return;
-  const isFirst = activeStep === null;
   activeStep = step;
 
   stepTimers.forEach(clearTimeout);
   stepTimers = [];
   document.querySelectorAll(".step.is-shown").forEach((other) => other.classList.remove("is-shown"));
+  // Scrolled back above the first step: hide the blurbs and put the chart
+  // back to the first step's view, ready for when the reader comes down again
+  if (!step) {
+    stepTimers.push(setTimeout(() => showView(document.querySelector(".step").dataset.view), FADE_OUT_MS));
+    return;
+  }
 
-  if (isFirst || reduceMotion) {
+  // Page opened (or reloaded) part way down: show that step straight away
+  if (!pageReady || reduceMotion) {
     showView(step.dataset.view);
     step.classList.add("is-shown");
     return;
   }
 
-  const viewChanges = step.dataset.view !== currentView;
-  const fadeInAt = FADE_OUT_MS + (viewChanges ? SLIDE_MS * 0.3 : 0);
   stepTimers.push(setTimeout(() => showView(step.dataset.view), FADE_OUT_MS));
-  stepTimers.push(setTimeout(() => step.classList.add("is-shown"), fadeInAt));
+  stepTimers.push(setTimeout(() => step.classList.add("is-shown"), FADE_IN_AT_MS));
 }
 
 // ---------- Start ----------
