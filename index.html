@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>How long do Austin's shelter dogs wait?</title>
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=26">
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js" defer></script>
-  <script src="script.js?v=20" defer></script>
+  <script src="script.js?v=26" defer></script>
 </head>
 <body>
   <header class="page-header">
@@ -32,6 +32,8 @@
       </div>
       <!-- Screen-reader summary of whatever the chart is showing right now -->
       <div id="chart-summary" class="visually-hidden" aria-live="polite"></div>
+      <!-- Reads out the dog that was just clicked (the cards beside the chart are visual) -->
+      <div id="dog-announcer" class="visually-hidden" aria-live="polite"></div>
     </section>
 
     <!-- Each step has a text card on one side and a dog photo on the other.
@@ -40,12 +42,17 @@
       <article class="step step--left" data-view="color">
         <div class="step-side">
           <div class="step-card">
-            <h2>Look for the short line</h2>
+            <h2>Most stays are short, some are not</h2>
             <p>
-              Each dot is a dog. Height shows its days in the shelter, on a
-              stretched scale so the many short stays don't pile into one corner.
-              The dark line across each column is the median: half of that group
-              left sooner, half waited longer. Hover or tap a dot to meet the dog.
+              Each dot is one adopted dog. Its height is its length of stay:
+              days from arrival to adoption. Over half (56%) went home within a
+              month, and the median stay was 26 days. But 118 dogs waited more
+              than six months.
+            </p>
+            <p class="step-stat">
+              The dark line in each column is that group's median: half its
+              dogs left sooner, half waited longer. Click or tap a dot to meet
+              the dog.
             </p>
           </div>
         </div>
@@ -59,12 +66,17 @@
       <article class="step step--right" data-view="color">
         <div class="step-side">
           <div class="step-card">
-            <h2>Sorted by coat color</h2>
+            <h2>Coat color barely matters</h2>
             <p>
-              Dogs are lined up by the main coat color the shelter wrote down.
-              Compare the median lines: most colors wait about the same.
+              Six of the eight primary coat colors have a median stay between
+              19 and 27 days. Grey (37) and brindle (34) wait longer, but those
+              coats are common on pit bull type dogs: 56% of grey dogs and 34%
+              of brindle dogs here are pit bulls, against 18% overall.
             </p>
-            <p class="step-stat" id="stat-color"></p>
+            <p class="step-stat">
+              Set the pit bulls aside and coat color no longer influences length
+              of stay beyond chance (p&nbsp;=&nbsp;.15).
+            </p>
           </div>
         </div>
         <div class="step-side">
@@ -78,13 +90,16 @@
       <article class="step step--left" data-view="age">
         <div class="step-side">
           <div class="step-card">
-            <h2>Now sorted by age</h2>
+            <h2>Age matters, up to a point</h2>
             <p>
-              Same dogs, same heights. Each dot only slides sideways into a
-              column for how old the dog was on the day it arrived. Dots keep
-              their coat color so you can follow them.
+              Puppies under a year had a median stay of 19 days; dogs a year
+              and older, 34. Length of stay rises with age, from 16 days for
+              puppies under six months to 38 for dogs aged 5 to 8. Then it
+              drops: dogs over 8 had a median stay of just 21 days.
             </p>
-            <p class="step-stat" id="stat-age"></p>
+            <p class="step-stat">
+              Length of stay differed among age groups (p&nbsp;&lt;&nbsp;.001).
+            </p>
           </div>
         </div>
         <div class="step-side">
@@ -97,13 +112,18 @@
       <article class="step step--right" data-view="breed">
         <div class="step-side">
           <div class="step-card">
-            <h2>And by breed</h2>
+            <h2>Breed matters most</h2>
             <p>
-              One more sideways shuffle, this time into broad breed groups.
-              Shelter breed labels are often a best guess from how a dog looks,
-              so read these columns loosely.
+              Pit bull type dogs had the longest median stay, 47 days, double
+              the 23 days of all other dogs. For adults the gap is wider: 76 days
+              against 28. Pit bulls are 18% of these dogs but 42% of those who
+              waited over six months. Mixed breeds (43) come close; small
+              breeds left fastest (8).
             </p>
-            <p class="step-stat" id="stat-breed"></p>
+            <p class="step-stat">
+              Breed group influenced length of stay more than age or coat color
+              did (p&nbsp;&lt;&nbsp;.001).
+            </p>
           </div>
         </div>
         <div class="step-side">
@@ -120,7 +140,10 @@
       Data: <a href="https://data.austintexas.gov/d/gsvs-ypi7">Austin Animal Center Outcomes</a>,
       City of Austin open data portal.
       Shows <span id="dog-count">1,400</span> of the 3,970 dogs and puppies adopted since May 2025,
-      drawn so each breed and age group keeps its share. Dogs reclaimed by their
+      drawn so each breed and age group keeps its share.
+      Group differences were checked with Kruskal&ndash;Wallis tests.
+      Terms follow Brown, Davidson and Zuefle (2013),
+      <a href="https://faunalytics.org/wp-content/uploads/2015/05/Citation2222_Effects%20of%20Phenotypic%20Characteristics%20on%20the%20Length%20of%20Stay%20of%20Dogs%20at%20Two%20No%20Kill%20Animal%20Shelters.pdf"><cite>Effects of Phenotypic Characteristics on the Length of Stay of Dogs at Two No Kill Animal Shelters</cite></a>. Dogs reclaimed by their
       owners or transferred to other groups are not included.
     </p>
   </footer>

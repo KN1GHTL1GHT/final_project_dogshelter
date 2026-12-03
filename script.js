@@ -114,7 +114,8 @@ let currentRadius = 3; // how big each dot is drawn
 let dotSpacing = 7; // distance between the centers of two neighboring dots
 let dotGap = 1; // the empty ring left around every dot
 let visibleTicks = [];
-let hoveredDog = null;
+let hoveredDog = null; // the dot under the mouse (shows the tooltip)
+let selectedDog = null; // the dot that was clicked or tapped (shows in the photo card)
 let slideTimer = null;
 let medianOpacity = 1; // the median lines fade in while the dots slide
 let fadedMedian = null; // the group whose median line is see-through right now
@@ -478,6 +479,18 @@ function paintDots() {
 
   paintMedianLines();
 
+  // The clicked dog keeps a dark ring with a white edge until another is picked
+  if (selectedDog) {
+    context.beginPath();
+    context.arc(selectedDog.drawX, selectedDog.y, currentRadius + 3.5, 0, Math.PI * 2);
+    context.strokeStyle = "#ffffff";
+    context.lineWidth = 5;
+    context.stroke();
+    context.strokeStyle = "#2a2520";
+    context.lineWidth = 2.5;
+    context.stroke();
+  }
+
   if (hoveredDog) {
     context.beginPath();
     context.arc(hoveredDog.drawX, hoveredDog.y, currentRadius + 3, 0, Math.PI * 2);
@@ -614,6 +627,7 @@ function showView(viewKey) {
   });
 
   drawColumns(true);
+  renderProfiles(); // the dog's column (and its median) changed
 }
 
 // ---------- Legend and step text ----------
@@ -631,15 +645,6 @@ function drawLegend() {
   });
 }
 
-function writeStat(view, elementId) {
-  const groups = view.groups.filter((group) => group.count >= 15);
-  const longest = d3.greatest(groups, (group) => group.median);
-  const shortest = d3.least(groups, (group) => group.median);
-  document.querySelector(elementId).textContent =
-    `Longest typical wait: ${longest.label}, ${Math.round(longest.median)} days. ` +
-    `Shortest: ${shortest.label}, ${Math.round(shortest.median)} days.`;
-}
-
 // ---------- Tooltip ----------
 
 function describeAge(years) {
@@ -653,15 +658,24 @@ function describeStay(days) {
 }
 
 // Finds the dot closest to the pointer and shows its details
-function handlePointerMove(event) {
+// The dot nearest to a pointer event, if the pointer is close enough to it
+function dogAt(event) {
   const box = chartBox.getBoundingClientRect();
   const pointerX = event.clientX - box.left;
   const pointerY = event.clientY - box.top;
   const distance = (dog) => (dog.drawX - pointerX) ** 2 + (dog.y - pointerY) ** 2;
-
   const nearest = d3.least(dogs, distance);
   const reach = currentRadius + 6;
-  if (nearest && distance(nearest) <= reach * reach) {
+  return nearest && distance(nearest) <= reach * reach ? nearest : null;
+}
+
+function handlePointerMove(event) {
+  const box = chartBox.getBoundingClientRect();
+  const pointerX = event.clientX - box.left;
+  const pointerY = event.clientY - box.top;
+
+  const nearest = dogAt(event);
+  if (nearest) {
     if (nearest !== hoveredDog) showTooltip(nearest);
   } else {
     hideTooltip();
@@ -710,6 +724,101 @@ function hideTooltip() {
   hoveredDog = null;
   tooltip.hidden = true;
   if (size.width > 0) paintDots();
+}
+
+// ---------- The dog card under the photo ----------
+
+// Clicking (or tapping) a dot picks that dog. Its record fills the card under
+// the dog photo beside the chart. Clicking empty chart space keeps the
+// current dog, so a near miss doesn't wipe the card.
+function handleChartClick(event) {
+  const dog = dogAt(event);
+  if (dog) selectDog(dog);
+}
+
+function selectDog(dog) {
+  selectedDog = dog;
+  if (size.width > 0) paintDots();
+  renderProfiles();
+  document.querySelector("#dog-announcer").textContent = dog ? profileSentence(dog) : "";
+}
+
+// Where a stay sits on the chart's own y scale, as 0-100% (same log stretch)
+function stayPercent(days) {
+  return (100 * Math.log(Math.min(days, Y_CAP_DAYS) + 1)) / Math.log(Y_CAP_DAYS + 1);
+}
+
+// The dog's column in the view that is on screen, and its median
+function groupOfDog(dog) {
+  const view = VIEWS[currentView];
+  return view.groups.find((group) => group.key === dog[view.field]);
+}
+
+function compareToMedian(dog) {
+  const group = groupOfDog(dog);
+  const median = Math.round(group.median);
+  const gap = Math.round(dog.days) - median;
+  const name = group.label.toLowerCase();
+  if (gap === 0) return `Right at the ${name} median of ${median} days.`;
+  const amount = Math.abs(gap) + (Math.abs(gap) === 1 ? " day" : " days");
+  return `${amount} ${gap > 0 ? "longer" : "shorter"} than the ${name} median of ${median}.`;
+}
+
+function profileSentence(dog) {
+  return `${dog.name || "Unnamed dog"} waited ${describeStay(dog.days)}. ${compareToMedian(dog)}`;
+}
+
+function addLine(parent, className, text) {
+  const line = document.createElement("p");
+  line.className = className;
+  line.textContent = text;
+  parent.append(line);
+  return line;
+}
+
+// Every step has its own copy of the photo, so every caption is filled in;
+// only the one beside the current step is visible
+function renderProfiles() {
+  document.querySelectorAll(".dog-profile").forEach(function (caption) {
+    caption.innerHTML = "";
+    caption.classList.toggle("is-empty", !selectedDog);
+
+    if (!selectedDog) {
+      addLine(caption, "profile-name", "Meet a dog");
+      addLine(caption, "profile-wait", "Click or tap any dot on the chart and that dog's story shows here.");
+      return;
+    }
+
+    const dog = selectedDog;
+    const group = groupOfDog(dog);
+    const coat = dog.secondaryColor ? `${dog.color} and ${dog.secondaryColor}` : dog.color;
+    addLine(caption, "profile-name", dog.name || "Unnamed " + dog.type.toLowerCase());
+    addLine(caption, "profile-wait", "Waited " + describeStay(dog.days));
+
+    // A small copy of the chart's y axis, laid flat: where this dog's wait
+    // sits next to the median of its column
+    const meter = document.createElement("div");
+    meter.className = "profile-meter";
+    meter.setAttribute("aria-hidden", "true");
+    const medianMark = document.createElement("span");
+    medianMark.className = "meter-median";
+    medianMark.style.left = stayPercent(group.median) + "%";
+    const dogMark = document.createElement("span");
+    dogMark.className = "meter-dog";
+    dogMark.style.left = stayPercent(dog.days) + "%";
+    dogMark.style.background = COAT_GROUPS.find((coatGroup) => coatGroup.key === dog.coatGroup).fill;
+    meter.append(medianMark, dogMark);
+    const scale = document.createElement("div");
+    scale.className = "meter-scale";
+    scale.setAttribute("aria-hidden", "true");
+    scale.append(Object.assign(document.createElement("span"), { textContent: "Same day" }));
+    scale.append(Object.assign(document.createElement("span"), { textContent: "2+ years" }));
+    caption.append(meter, scale);
+
+    addLine(caption, "profile-compare", compareToMedian(dog));
+    addLine(caption, "profile-details", `${dog.breed} · ${coat.toLowerCase()} · ${describeAge(dog.ageYears)} at arrival`);
+    addLine(caption, "profile-note", "Stand-in photo. The details are this dog's shelter record.");
+  });
 }
 
 // ---------- Scroll steps ----------
@@ -774,7 +883,7 @@ async function start() {
   // Each coat group keeps its own list of dogs so they can be painted together
   COAT_GROUPS.forEach((group) => (group.dogs = dogs.filter((dog) => dog.coatGroup === group.key)));
 
-  // Group sizes, medians and the step stats depend only on the data, so they
+  // Group sizes and medians depend only on the data, so they
   // are worked out once here
   Object.values(VIEWS).forEach(function (view) {
     view.groups.forEach(function (group) {
@@ -783,11 +892,14 @@ async function start() {
       group.median = d3.median(members, (dog) => dog.days);
     });
   });
-  writeStat(VIEWS.color, "#stat-color");
-  writeStat(VIEWS.age, "#stat-age");
-  writeStat(VIEWS.breed, "#stat-breed");
 
   drawLegend();
+  document.querySelectorAll(".step-photo").forEach(function (figure) {
+    const caption = document.createElement("figcaption");
+    caption.className = "dog-profile";
+    figure.append(caption);
+  });
+  renderProfiles();
   document.querySelector("#dog-count").textContent = dogs.length.toLocaleString("en-US");
   // The observer fires once right away, and again whenever the chart box changes size
   new ResizeObserver(resizeChart).observe(chartBox);
@@ -795,6 +907,7 @@ async function start() {
   window.addEventListener("scroll", updateActiveStep, { passive: true });
   chartBox.addEventListener("pointermove", handlePointerMove);
   chartBox.addEventListener("pointerdown", handlePointerMove); // taps on phones
+  chartBox.addEventListener("click", handleChartClick);
   chartBox.addEventListener("pointerleave", handlePointerLeave);
   // Tapping anywhere outside the chart closes a tapped dot's details
   document.addEventListener("pointerdown", function (event) {
