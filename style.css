@@ -397,9 +397,14 @@ h1 {
 
 /* ---------- Dog card (the photo plus the picked dog's record) ---------- */
 
-/* Phones: a small caption under the round photo: just the name and the wait */
+/* Phones: a small card under the round photo: the name, the wait, and a
+   tiny meter of this dog's wait against its column's median */
 .dog-profile {
   margin-top: 0.35rem;
+  padding: 0.3rem 0.25rem 0.25rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
   text-align: center;
   font-size: 0.75rem;
   line-height: 1.25;
@@ -421,12 +426,42 @@ h1 {
 }
 
 .dog-profile.is-empty .profile-wait,
-.profile-meter,
 .meter-scale,
 .profile-compare,
 .profile-details,
 .profile-note {
   display: none;
+}
+
+/* The chart's y axis laid flat: this dog's dot and its column's median */
+.profile-meter {
+  position: relative;
+  display: block;
+  height: 0.9rem;
+  margin: 0.4rem 0.3rem 0.15rem;
+  border-radius: 999px;
+  background: linear-gradient(var(--rule), var(--rule)) center / 100% 2px no-repeat;
+}
+
+.meter-median {
+  position: absolute;
+  top: 0;
+  width: 3px;
+  height: 100%;
+  margin-left: -1.5px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+.meter-dog {
+  position: absolute;
+  top: 50%;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin: -0.35rem 0 0 -0.35rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #ffffff;
 }
 
 /* Wide screens: a full card under the photo, like a shelter listing */
@@ -469,6 +504,17 @@ h1 {
     display: block;
   }
 
+  .profile-meter {
+    height: 0.9rem;
+    margin: 0.6rem 0.4rem 0;
+  }
+
+  .meter-dog {
+    width: 0.85rem;
+    height: 0.85rem;
+    margin: -0.425rem 0 0 -0.425rem;
+  }
+
   .profile-compare {
     margin-top: 0.4rem;
   }
@@ -483,37 +529,6 @@ h1 {
     color: var(--ink-soft);
     font-size: 0.75rem;
     font-style: italic;
-  }
-
-  /* The chart's y axis laid flat: this dog's dot and its column's median */
-  .profile-meter {
-    position: relative;
-    display: block;
-    height: 0.9rem;
-    margin: 0.6rem 0.4rem 0;
-    border-radius: 999px;
-    background: linear-gradient(var(--rule), var(--rule)) center / 100% 2px no-repeat;
-  }
-
-  .meter-median {
-    position: absolute;
-    top: 0;
-    width: 3px;
-    height: 100%;
-    margin-left: -1.5px;
-    background: var(--ink);
-    box-shadow: 0 0 0 2px #ffffff;
-  }
-
-  .meter-dog {
-    position: absolute;
-    top: 50%;
-    width: 0.85rem;
-    height: 0.85rem;
-    margin: -0.425rem 0 0 -0.425rem;
-    border: 2px solid var(--ink);
-    border-radius: 50%;
-    box-shadow: 0 0 0 2px #ffffff;
   }
 
   .meter-scale {
