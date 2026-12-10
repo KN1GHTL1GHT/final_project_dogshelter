@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Breed Blindness</title>
-  <link rel="stylesheet" href="style.css?v=33">
+  <link rel="stylesheet" href="style.css?v=38">
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js" defer></script>
-  <script src="script.js?v=33" defer></script>
+  <script src="script.js?v=38" defer></script>
 </head>
 <body>
   <header class="page-header">
@@ -73,10 +73,13 @@
               coats are common on pit bull type dogs: 56% of grey dogs and 34%
               of brindle dogs here are pit bulls, against 18% overall.
             </p>
-            <p class="step-stat">
+            <!-- A toggle: hides the pit bulls on this chart only, for as long
+                 as this step is on screen. The data itself never changes. -->
+            <button type="button" id="pit-toggle" class="step-stat step-toggle" aria-pressed="false">
               Set the pit bulls aside and coat color no longer influences length
               of stay beyond chance (p&nbsp;=&nbsp;.15).
-            </p>
+              <span class="toggle-action">Click to see</span>
+            </button>
           </div>
         </div>
         <div class="step-side">

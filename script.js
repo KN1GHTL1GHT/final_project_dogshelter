@@ -123,6 +123,9 @@ let selectedDog = null; // the dot that was clicked or tapped (shows in the phot
 let slideTimer = null;
 let medianOpacity = 1; // the median lines fade in while the dots slide
 let fadedMedian = null; // the group whose median line is see-through right now
+let pitsHidden = false; // the coat color step's button hides the pit bulls on that chart
+let pitAlpha = 1; // how visible the pit bull dots are (0 = hidden); fades when toggled
+let pitTimer = null;
 
 // Timing, in milliseconds
 const SLIDE_MS = 1100; // how long one dot takes to slide to its new column
@@ -345,8 +348,16 @@ function layoutView(view) {
       dog.x[view.key] = center + offset;
     });
 
-    group.median = d3.median(members, (dog) => dog.days);
+    setGroupMedians(view, group, members);
   });
+}
+
+// Every column keeps two medians: with all its dogs, and without the pit
+// bulls (used while the coat color step's button hides them).
+function setGroupMedians(view, group, members) {
+  group.medianAll = d3.median(members, (dog) => dog.days);
+  group.medianNoPit = d3.median(members.filter((dog) => dog.breedGroup !== "pit"), (dog) => dog.days);
+  group.median = pitsHidden && view.key === "color" ? group.medianNoPit : group.medianAll;
 }
 
 function touches(placed, x, y, gap) {
@@ -462,31 +473,39 @@ function paintDots() {
   // are spaced out the ring is invisible; where they crowd or overlap it cuts
   // them apart so every dot still reads as its own dot.
   // One path per coat color, so the style only changes a few times per frame.
+  // While the pit bulls are hidden (or fading), they are painted in a pass
+  // of their own at pitAlpha.
   COAT_GROUPS.forEach(function (group) {
-    context.beginPath();
-    group.dogs.forEach(function (dog) {
-      context.moveTo(dog.drawX + currentRadius + dotGap / 2, dog.y);
-      context.arc(dog.drawX, dog.y, currentRadius + dotGap / 2, 0, Math.PI * 2);
-    });
-    context.strokeStyle = PANEL_COLOR;
-    context.lineWidth = dotGap;
-    context.stroke();
-
-    context.beginPath();
-    group.dogs.forEach(function (dog) {
-      context.moveTo(dog.drawX + currentRadius, dog.y);
-      context.arc(dog.drawX, dog.y, currentRadius, 0, Math.PI * 2);
-    });
-    context.fillStyle = group.fill;
-    context.fill();
-
-    // White dots would vanish into the cream background without an edge
-    if (group.edge) {
-      context.strokeStyle = group.edge;
-      context.lineWidth = Math.min(0.7, currentRadius * 0.4);
+    const passes = pitAlpha === 1 ? [[group.dogs, 1]] : [[group.otherDogs, 1], [group.pitDogs, pitAlpha]];
+    passes.forEach(function ([list, alpha]) {
+      if (alpha === 0) return;
+      context.globalAlpha = alpha;
+      context.beginPath();
+      list.forEach(function (dog) {
+        context.moveTo(dog.drawX + currentRadius + dotGap / 2, dog.y);
+        context.arc(dog.drawX, dog.y, currentRadius + dotGap / 2, 0, Math.PI * 2);
+      });
+      context.strokeStyle = PANEL_COLOR;
+      context.lineWidth = dotGap;
       context.stroke();
-    }
+
+      context.beginPath();
+      list.forEach(function (dog) {
+        context.moveTo(dog.drawX + currentRadius, dog.y);
+        context.arc(dog.drawX, dog.y, currentRadius, 0, Math.PI * 2);
+      });
+      context.fillStyle = group.fill;
+      context.fill();
+
+      // White dots would vanish into the cream background without an edge
+      if (group.edge) {
+        context.strokeStyle = group.edge;
+        context.lineWidth = Math.min(0.7, currentRadius * 0.4);
+        context.stroke();
+      }
+    });
   });
+  context.globalAlpha = 1;
 
   paintMedianLines();
 
@@ -607,15 +626,23 @@ function drawColumns(animate) {
   medianLayer.attr("opacity", 0).transition().delay(fade).duration(fade).attr("opacity", 1);
 
   document.querySelector("#chart-title").textContent = view.title;
+  writeSummary();
+}
+
+// What the chart shows right now, for screen readers
+function writeSummary() {
+  const view = VIEWS[currentView];
   document.querySelector("#chart-summary").textContent =
     view.title + ". " +
-    view.groups.map((group) => `${group.label}: ${group.count} dogs, median ${Math.round(group.median)} days`).join(". ") + ".";
+    view.groups.map((group) => `${group.label}: ${group.count} dogs, median ${Math.round(group.median)} days`).join(". ") + "." +
+    (pitsHidden && view.key === "color" ? " Pit bull type dogs are hidden; the medians leave them out." : "");
 }
 
 // Slides every dot sideways to its column in the new view. y is not touched.
 function showView(viewKey) {
   if (viewKey === currentView || !VIEWS[viewKey]) return;
   currentView = viewKey;
+  setPitsHidden(false); // hiding the pit bulls only lasts while the coat color chart is up
   hideTooltip();
   fadedMedian = null; // the lines are redrawn for the new view below
   if (size.width === 0) return; // nothing drawn yet; resizeChart() will use currentView
@@ -639,6 +666,60 @@ function showView(viewKey) {
 
   drawColumns(true);
   renderProfiles(); // the dog's column (and its median) changed
+}
+
+// ---------- Hiding the pit bulls (coat color step) ----------
+
+// Hides or shows the pit bull dots on the coat color chart and moves each
+// median line to the median with or without them. Nothing is removed from
+// the data: the dots fade out where they are and fade back in.
+function setPitsHidden(hidden) {
+  if (hidden === pitsHidden) return;
+  pitsHidden = hidden;
+
+  const button = document.querySelector("#pit-toggle");
+  button.setAttribute("aria-pressed", String(hidden));
+  button.querySelector(".toggle-action").textContent = hidden ? "Click to undo" : "Click to see";
+
+  // A hidden dog can't stay picked or hovered
+  hideTooltip();
+  if (hidden && selectedDog && selectedDog.breedGroup === "pit") selectDog(null);
+
+  const groups = VIEWS.color.groups;
+  const fromMedians = groups.map((group) => group.median);
+  const toMedians = groups.map((group) => (hidden ? group.medianNoPit : group.medianAll));
+  const fromAlpha = pitAlpha;
+  const toAlpha = hidden ? 0 : 1;
+  const duration = reduceMotion ? 0 : 700;
+  const onChart = currentView === "color" && size.width > 0;
+
+  // The median numbers slide along with the lines
+  if (onChart) {
+    medianLayer
+      .selectAll("g")
+      .transition()
+      .duration(duration)
+      .ease(d3.easeCubicInOut)
+      .attr("transform", (group) => `translate(${group.center}, ${yScale((hidden ? group.medianNoPit : group.medianAll) + 1)})`)
+      .select("text")
+      .text((group) => Math.round(hidden ? group.medianNoPit : group.medianAll) + (group.band < labelRoom.lineHeight * 4.5 ? "d" : " days"));
+  }
+
+  if (pitTimer) pitTimer.stop();
+  pitTimer = d3.timer(function (elapsed) {
+    const progress = duration === 0 ? 1 : Math.min(1, elapsed / duration);
+    const eased = d3.easeCubicInOut(progress);
+    groups.forEach((group, index) => (group.median = fromMedians[index] + (toMedians[index] - fromMedians[index]) * eased));
+    pitAlpha = fromAlpha + (toAlpha - fromAlpha) * eased;
+    if (onChart) paintDots();
+    if (progress === 1) {
+      pitTimer.stop();
+      if (onChart) {
+        writeSummary();
+        renderProfiles(); // the picked dog's median may have moved
+      }
+    }
+  });
 }
 
 // ---------- Legend and step text ----------
@@ -675,7 +756,8 @@ function dogAt(event) {
   const pointerX = event.clientX - box.left;
   const pointerY = event.clientY - box.top;
   const distance = (dog) => (dog.drawX - pointerX) ** 2 + (dog.y - pointerY) ** 2;
-  const nearest = d3.least(dogs, distance);
+  const shown = pitAlpha < 0.5 ? dogs.filter((dog) => dog.breedGroup !== "pit") : dogs;
+  const nearest = d3.least(shown, distance);
   const reach = currentRadius + 6;
   return nearest && distance(nearest) <= reach * reach ? nearest : null;
 }
@@ -937,7 +1019,11 @@ async function start() {
   }
 
   // Each coat group keeps its own list of dogs so they can be painted together
-  COAT_GROUPS.forEach((group) => (group.dogs = dogs.filter((dog) => dog.coatGroup === group.key)));
+  COAT_GROUPS.forEach(function (group) {
+    group.dogs = dogs.filter((dog) => dog.coatGroup === group.key);
+    group.pitDogs = group.dogs.filter((dog) => dog.breedGroup === "pit");
+    group.otherDogs = group.dogs.filter((dog) => dog.breedGroup !== "pit");
+  });
 
   // Group sizes and medians depend only on the data, so they
   // are worked out once here
@@ -945,7 +1031,7 @@ async function start() {
     view.groups.forEach(function (group) {
       const members = dogs.filter((dog) => dog[view.field] === group.key);
       group.count = members.length;
-      group.median = d3.median(members, (dog) => dog.days);
+      setGroupMedians(view, group, members);
     });
   });
 
@@ -965,6 +1051,7 @@ async function start() {
   chartBox.addEventListener("pointerdown", handlePointerMove); // taps on phones
   chartBox.addEventListener("click", handleChartClick);
   chartBox.addEventListener("pointerleave", handlePointerLeave);
+  document.querySelector("#pit-toggle").addEventListener("click", () => setPitsHidden(!pitsHidden));
   // Tapping anywhere outside the chart closes a tapped dot's details
   document.addEventListener("pointerdown", function (event) {
     if (!chartBox.contains(event.target)) {
