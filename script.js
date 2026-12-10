@@ -968,9 +968,16 @@ function updateActiveStep() {
   steps.forEach(function (step) {
     if (step.getBoundingClientRect().top < triggerLine) active = step;
   });
+  // Past the end of the last step: its blurb fades out at the same point the
+  // others do (when the next step would have started), but the chart keeps
+  // its view while the reader scrolls on to the footer
+  const lastStep = steps[steps.length - 1];
+  if (active === lastStep && lastStep.getBoundingClientRect().bottom < triggerLine) active = PAST_LAST_STEP;
   activateStep(active);
   pageReady = true;
 }
+
+const PAST_LAST_STEP = { dataset: {} }; // stands in for "no blurb, keep the chart as it is"
 
 // Order of events when the step changes:
 //   1. the old card and photo fade out
@@ -996,8 +1003,11 @@ function activateStep(step) {
     return;
   }
 
-  // Page opened (or reloaded) part way down: show that step straight away
-  if (!pageReady || reduceMotion) {
+  if (step === PAST_LAST_STEP) return;
+
+  // Page opened (or reloaded) part way down: show that step straight away.
+  // Opened at the very top, the first blurb fades in like every other one.
+  if ((!pageReady && window.scrollY > 0) || reduceMotion) {
     showView(step.dataset.view);
     step.classList.add("is-shown");
     return;
